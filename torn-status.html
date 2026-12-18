@@ -20,6 +20,7 @@ h1{font-size:26px;margin:4px 0 2px}
 .dim{color:var(--dim);font-size:14px}
 input,button{font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--line);padding:10px 12px;min-height:44px}
 input{background:#111;color:var(--ink);width:100%}
+select{font:inherit;font-size:16px;background:#111;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px}
 button{background:var(--green);color:#111;font-weight:700;border:0;cursor:pointer}
 button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line);font-weight:500}
 .flex{display:flex;gap:8px;flex-wrap:wrap}
@@ -45,14 +46,16 @@ li:first-child{border-top:0}
     <div class="err" id="setupErr"></div>
     <table style="width:100%;font-size:14px;margin-top:12px;border-collapse:collapse">
       <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data storage</td><td>Nothing is stored except NPC hospital release times, kept in this browser only</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data sharing</td><td>None. Data goes from api.torn.com to this page and nowhere else</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data sharing</td><td>None. Your key and data go only between api.torn.com and this page. Abroad stock is read from YATA's public feed without your key</td></tr>
       <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Purpose of use</td><td>Personal status dashboard: travel, bars, cooldowns, NPC loot levels, market log</td></tr>
       <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key storage</td><td>Saved in this browser only, never shared. "Forget key" deletes it</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key access level</td><td>Limited for everything except market history, which needs Full (or custom with log)</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key access level</td><td>Custom: user → profile, bars, travel, cooldowns, money, log; torn → items</td></tr>
     </table>
   </div>
 
   <div id="dash" hidden>
+    <div class="card" id="topbars"></div>
+
     <div class="card">
       <h2>Status</h2>
       <div class="big" id="state">–</div>
@@ -72,8 +75,19 @@ li:first-child{border-top:0}
     </div>
 
     <div class="card">
-      <h2>Bars</h2>
+      <h2>Happy &amp; life</h2>
       <div id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Travel profit</h2>
+      <div class="flex" style="margin-bottom:8px">
+        <select id="pCat"><option value="Plushie">Plushies</option><option value="Flower">Flowers</option><option value="Drug">Drugs</option><option value="all">Everything</option></select>
+        <select id="pClass"><option value="1">Standard</option><option value="0.7">Airstrip</option><option value="0.5">Private (WLT)</option><option value="0.3">Business</option></select>
+        <label class="dim" style="display:flex;align-items:center;gap:6px">Carry <input id="pCap" type="number" min="1" max="100" value="5" style="width:80px"></label>
+      </div>
+      <div id="profit"><div class="dim">Loading prices…</div></div>
+      <p class="dim" style="margin-top:8px">Abroad prices and stock come from YATA's shared travel data, so they're only as fresh as the last player who reported them. Sell prices are Torn's market value (an average), so check the market before you buy. Flight times are approximate, and profit per hour counts the round trip.</p>
     </div>
 
     <div class="card">
@@ -90,7 +104,7 @@ li:first-child{border-top:0}
       <button id="refresh">Refresh now</button>
       <button class="ghost" id="forget">Forget key</button>
     </div>
-    <p class="dim">Auto-refreshes every 60 seconds; timers count down live in between.</p>
+    <p class="dim">Auto-refreshes every 60 seconds; timers count down live in between. · Version 3</p>
     <div class="err" id="err"></div>
   </div>
 </main>
@@ -137,6 +151,7 @@ async function load(){
   }
   loadMarket();
   loadNPCs().then(tick);
+  loadProfit();
 }
 
 async function loadMarket(){
@@ -214,6 +229,68 @@ function npcRows(){
       <div class="dim">${r.html}</div></div>`).join('') || '<div class="dim">No NPC data yet.</div>';
 }
 
+// ---- Travel profit ----
+// Standard one-way flight minutes; other classes scale by the multiplier in the dropdown (approximate)
+const COUNTRIES = {
+  mex:['Mexico',26], cay:['Cayman Islands',35], can:['Canada',41], haw:['Hawaii',134], uni:['United Kingdom',159],
+  arg:['Argentina',167], swi:['Switzerland',175], jap:['Japan',225], chi:['China',242], uae:['UAE',271], sou:['South Africa',297]
+};
+let items = null, itemsAt = 0, abroad = null, abroadAt = 0, abroadErr = '';
+const prefs = (() => { try { return JSON.parse(localStorage.getItem('tornProfitPrefs') || '{}'); } catch { return {}; } })();
+if (prefs.cat) $('pCat').value = prefs.cat;
+if (prefs.cls) $('pClass').value = prefs.cls;
+if (prefs.cap) $('pCap').value = prefs.cap;
+['pCat','pClass','pCap'].forEach(id => $(id).addEventListener('input', () => {
+  try { localStorage.setItem('tornProfitPrefs', JSON.stringify({cat:$('pCat').value, cls:$('pClass').value, cap:$('pCap').value})); } catch {}
+  renderProfit();
+}));
+
+async function loadProfit(){
+  const now = Date.now() / 1000;
+  if (!items || now - itemsAt > 600) {
+    try { items = (await api('torn/?selections=items')).items; itemsAt = now; }
+    catch (e) { $('profit').innerHTML = e.code === 16
+      ? '<div class="dim">Your key needs the torn → items permission for sell prices. Make a new key with the updated link.</div>'
+      : `<div class="err">${esc(e.message)}</div>`; return; }
+  }
+  if (!abroad || now - abroadAt > 300) {
+    try {
+      const r = await fetch('https://yata.yt/api/v1/travel/export/');
+      const j = await r.json();
+      abroad = j.stocks || j; abroadAt = now; abroadErr = '';
+    } catch (e) { abroadErr = 'Couldn\'t reach the abroad stock feed (YATA) from this browser.'; }
+  }
+  renderProfit();
+}
+
+function renderProfit(){
+  if (!items) return;
+  if (!abroad) { $('profit').innerHTML = `<div class="err">${esc(abroadErr || 'Loading…')}</div>`; return; }
+  const cat = $('pCat').value, mult = Number($('pClass').value) || 1, cap = Math.max(1, Number($('pCap').value) || 5);
+  const now = Date.now() / 1000, rows = [];
+  for (const [code, info] of Object.entries(abroad)) {
+    const c = COUNTRIES[code]; if (!c) continue;
+    const list = Array.isArray(info) ? info : info.stocks || [];
+    for (const s of list) {
+      const it = items[s.id]; if (!it) continue;
+      if (cat !== 'all' && it.type !== cat) continue;
+      const sell = Number(it.market_value) || 0, cost = Number(s.cost) || 0, qty = Number(s.quantity) || 0;
+      if (!sell || sell <= cost) continue;
+      const n = Math.min(cap, qty);
+      const mins = c[1] * mult * 2;
+      const trip = (sell - cost) * cap;
+      rows.push({ name: it.name || s.name, country: c[0], cost, sell, qty, trip, perHour: trip / (mins / 60), mins,
+        short: n < cap, age: info.update ? now - info.update : null });
+    }
+  }
+  rows.sort((a, b) => b.perHour - a.perHour);
+  $('profit').innerHTML = rows.length ? `<ul>${rows.slice(0, 12).map(r => `<li>
+      <div class="row" style="padding:0"><b>${esc(r.name)}</b><b style="color:var(--green)">${money(Math.round(r.perHour))}/hr</b></div>
+      <div class="dim">${esc(r.country)} · buy ${money(r.cost)} → sell ~${money(r.sell)} · ${money(r.trip)} a trip · ${fmt(r.mins * 60)} round trip</div>
+      <div class="dim">${r.qty ? `${r.qty.toLocaleString()} in stock` : '<span style="color:var(--red)">Out of stock</span>'}${r.short && r.qty ? ' (fewer than you can carry)' : ''}${r.age != null ? ` · reported ${fmt(r.age)} ago` : ''}</div>
+    </li>`).join('')}</ul>` : '<div class="dim">No profitable items found for this category.</div>';
+}
+
 function bar(label, b, colour){
   if (!b) return '';
   const pct = Math.min(100, b.current / b.maximum * 100);
@@ -254,8 +331,8 @@ function tick(){
   }
 
   $('npcs').innerHTML = npcRows();
-  $('bars').innerHTML = bar('Energy', data.energy, 'var(--green)') + bar('Nerve', data.nerve, 'var(--red)') +
-    bar('Happy', data.happy, 'var(--amber)') + bar('Life', data.life, 'var(--blue)');
+  $('topbars').innerHTML = bar('Energy', data.energy, 'var(--green)') + bar('Nerve', data.nerve, 'var(--red)');
+  $('bars').innerHTML = bar('Happy', data.happy, 'var(--amber)') + bar('Life', data.life, 'var(--blue)');
 
   const cd = data.cooldowns || {};
   const c = v => { const r = (v || 0) - since; return r > 0 ? fmt(r) : 'Ready'; };
