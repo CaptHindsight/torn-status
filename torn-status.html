@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torn status</title>
+<style>
+:root{--bg:#141414;--card:#1f1f1f;--line:#2e2e2e;--ink:#e8e8e8;--dim:#9a9a9a;--green:#7fbf3f;--blue:#4fa3e0;--amber:#e0a84f;--red:#e05a4f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:4px 0 2px}
+.sub{color:var(--dim);font-size:14px;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;color:var(--dim);font-weight:600;margin:0 0 8px}
+.big{font-size:30px;font-weight:700;line-height:1.1}
+.row{display:flex;justify-content:space-between;gap:10px;padding:4px 0;flex-wrap:wrap}
+.bar{height:10px;background:#2b2b2b;border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;border-radius:5px}
+.dim{color:var(--dim);font-size:14px}
+input,button{font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--line);padding:10px 12px;min-height:44px}
+input{background:#111;color:var(--ink);width:100%}
+button{background:var(--green);color:#111;font-weight:700;border:0;cursor:pointer}
+button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line);font-weight:500}
+.flex{display:flex;gap:8px;flex-wrap:wrap}
+.err{color:var(--red);font-size:14px}
+ul{list-style:none;margin:0;padding:0}
+li{padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+li:first-child{border-top:0}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:#2b2b2b}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="name">Torn status</h1>
+  <div class="sub" id="updated">Enter your API key to start</div>
+
+  <div class="card" id="setup">
+    <h2>API key</h2>
+    <p class="dim">Get one in Torn under Settings → API Keys. A Limited key covers status, travel and bars. Market history needs the log, which needs a Full Access key (or a custom key with log ticked). The key is kept only in this browser and sent only to api.torn.com.</p>
+    <div class="flex">
+      <input id="key" type="password" placeholder="Paste your key" autocomplete="off">
+      <button id="save">Save &amp; load</button>
+    </div>
+    <div class="err" id="setupErr"></div>
+    <table style="width:100%;font-size:14px;margin-top:12px;border-collapse:collapse">
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data storage</td><td>Nothing is stored except NPC hospital release times, kept in this browser only</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data sharing</td><td>None. Data goes from api.torn.com to this page and nowhere else</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Purpose of use</td><td>Personal status dashboard: travel, bars, cooldowns, NPC loot levels, market log</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key storage</td><td>Saved in this browser only, never shared. "Forget key" deletes it</td></tr>
+      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key access level</td><td>Limited for everything except market history, which needs Full (or custom with log)</td></tr>
+    </table>
+  </div>
+
+  <div id="dash" hidden>
+    <div class="card">
+      <h2>Status</h2>
+      <div class="big" id="state">–</div>
+      <div class="dim" id="stateDesc"></div>
+    </div>
+
+    <div class="card">
+      <h2>Travel</h2>
+      <div class="big" id="travelBig">–</div>
+      <div class="dim" id="travelDesc"></div>
+      <div class="bar"><i id="travelBar" style="background:var(--blue);width:0"></i></div>
+    </div>
+
+    <div class="card">
+      <h2>NPC loot levels <span class="dim" style="font-weight:400">· next to hit level IV first</span></h2>
+      <div id="npcs"><div class="dim">Loading…</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Bars</h2>
+      <div id="bars"></div>
+    </div>
+
+    <div class="card">
+      <h2>Cooldowns &amp; cash</h2>
+      <div id="cds"></div>
+    </div>
+
+    <div class="card">
+      <h2>Market &amp; bazaar activity</h2>
+      <ul id="market"><li class="dim">Loading…</li></ul>
+    </div>
+
+    <div class="flex">
+      <button id="refresh">Refresh now</button>
+      <button class="ghost" id="forget">Forget key</button>
+    </div>
+    <p class="dim">Auto-refreshes every 60 seconds; timers count down live in between.</p>
+    <div class="err" id="err"></div>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(){ try { return localStorage.getItem('tornKey') || ''; } catch { return ''; } },
+  set(v){ try { localStorage.setItem('tornKey', v); } catch {} },
+  del(){ try { localStorage.removeItem('tornKey'); } catch {} }
+};
+let key = store.get(), data = null, fetchedAt = 0, timer = null;
+
+const fmt = s => {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+  return h ? `${h}h ${String(m).padStart(2,'0')}m` : `${m}m ${String(sec).padStart(2,'0')}s`;
+};
+const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+const money = n => '$' + Number(n || 0).toLocaleString();
+
+async function api(path){
+  const r = await fetch(`https://api.torn.com/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}&comment=StatusApp`);
+  const j = await r.json();
+  if (j.error) throw Object.assign(new Error(j.error.error), {code: j.error.code});
+  return j;
+}
+
+async function load(){
+  $('err').textContent = '';
+  try {
+    data = await api('user/?selections=profile,bars,travel,cooldowns,money');
+    fetchedAt = Date.now() / 1000;
+    $('setup').hidden = true; $('dash').hidden = false;
+    $('name').textContent = `${data.name} [${data.player_id}]`;
+    $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    tick();
+  } catch (e) {
+    if (!data) { $('setup').hidden = false; $('setupErr').textContent = 'Torn said: ' + e.message; }
+    else $('err').textContent = 'Refresh failed: ' + e.message;
+    return;
+  }
+  loadMarket();
+  loadNPCs().then(tick);
+}
+
+async function loadMarket(){
+  try {
+    const j = await api('user/?selections=log');
+    const rows = Object.values(j.log || {})
+      .filter(l => /market|bazaar/i.test((l.category || '') + ' ' + (l.title || '')))
+      .sort((a, b) => b.timestamp - a.timestamp).slice(0, 15);
+    $('market').innerHTML = rows.length ? rows.map(l => {
+      const d = l.data || {};
+      const bits = [];
+      if (d.quantity) bits.push(`×${Number(d.quantity).toLocaleString()}`);
+      const cost = d.cost_total ?? d.total_cost ?? d.cost_each ?? d.cost ?? d.price;
+      if (cost != null) bits.push(money(cost));
+      return `<li><b>${esc(l.title)}</b> <span class="dim">${esc(bits.join(' · '))}</span><br><span class="dim">${esc(new Date(l.timestamp*1000).toLocaleString([], {dateStyle:'short', timeStyle:'short'}))}</span></li>`;
+    }).join('') : '<li class="dim">No market or bazaar entries in your recent log.</li>';
+  } catch (e) {
+    $('market').innerHTML = e.code === 16
+      ? '<li class="dim">Your key can\'t read the log. Use a Full Access key (or a custom key with log) to see market activity.</li>'
+      : `<li class="err">${esc(e.message)}</li>`;
+  }
+}
+
+// Lootable NPCs by Torn ID. Names shown come from Torn itself, so a wrong ID is obvious.
+const NPCS = [4, 15, 10, 19, 20, 21];
+const STEPS = [30, 90, 210, 450];        // minutes after leaving hospital: levels II, III, IV, V
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+let npcs = {};
+const outTimes = (() => { try { return JSON.parse(localStorage.getItem('tornNpcOut') || '{}'); } catch { return {}; } })();
+const saveOut = () => { try { localStorage.setItem('tornNpcOut', JSON.stringify(outTimes)); } catch {} };
+
+async function loadNPCs(){
+  await Promise.all(NPCS.map(async id => {
+    try {
+      const p = await api(`user/${id}?selections=profile`);
+      const st = p.status || {};
+      if (st.state === 'Hospital' && st.until) { outTimes[id] = st.until; }
+      const m = /loot level\s+([IVX]+)/i.exec(`${st.description} ${st.details}`);
+      npcs[id] = { name: p.name, state: st.state, until: st.until, shownLevel: m ? ROMAN.indexOf(m[1].toUpperCase()) + 1 : 0 };
+    } catch (e) { npcs[id] = { name: `NPC ${id}`, error: e.message }; }
+  }));
+  saveOut();
+}
+
+function npcRows(){
+  const now = Date.now() / 1000;
+  const rows = NPCS.map(id => {
+    const n = npcs[id]; if (!n) return null;
+    if (n.error) return { id, n, sort: 9e12, html: `<span class="err">${esc(n.error)}</span>` };
+    if (n.state === 'Hospital' && n.until > now) {
+      const l4 = n.until + 210 * 60;
+      return { id, n, sort: l4, level: 0, html: `In hospital · out in ${fmt(n.until - now)}<br>Level IV at ${clock(l4)}`, pct: 0 };
+    }
+    const out = outTimes[id];
+    if (out && out <= now) {
+      const mins = (now - out) / 60;
+      const level = 1 + STEPS.filter(s => mins >= s).length;
+      const l4 = out + 210 * 60;
+      const pct = Math.min(100, mins / 210 * 100);
+      let html;
+      if (level >= 4) {
+        const toV = out + 450 * 60 - now;
+        html = `<b style="color:var(--green)">Ready</b> · level ${ROMAN[level-1]}${level < 5 ? ` · V in ${fmt(toV)}` : ''}`;
+      } else html = `Level ${ROMAN[level-1]} · <b>IV in ${fmt(l4 - now)}</b> (${clock(l4)})`;
+      return { id, n, sort: level >= 4 ? 0 : l4, level, html, pct };
+    }
+    // Never seen in hospital on this device, so no exact timer yet
+    const lvl = n.shownLevel;
+    return { id, n, sort: lvl >= 4 ? 1 : 8e12, level: lvl, pct: lvl ? Math.min(100, [0, 0, 30, 90, 210, 210][lvl] / 210 * 100) : 0,
+      html: `${lvl ? `Level ${ROMAN[lvl-1]}` : esc(n.state || 'Unknown')} · <span class="dim">exact timer starts after their next hospital stay</span>` };
+  }).filter(Boolean).sort((a, b) => a.sort - b.sort);
+  return rows.map(r => `<div style="padding:6px 0;border-top:1px solid var(--line)">
+      <div class="row" style="padding:0"><b>${esc(r.n.name)}</b><span class="pill">${r.level ? 'L' + ROMAN[r.level-1] : r.n.state === 'Hospital' ? 'Hosp' : '–'}</span></div>
+      <div class="bar"><i style="width:${r.pct || 0}%;background:${r.level >= 4 ? 'var(--green)' : 'var(--amber)'}"></i></div>
+      <div class="dim">${r.html}</div></div>`).join('') || '<div class="dim">No NPC data yet.</div>';
+}
+
+function bar(label, b, colour){
+  if (!b) return '';
+  const pct = Math.min(100, b.current / b.maximum * 100);
+  const since = Date.now() / 1000 - fetchedAt;
+  const full = (b.fulltime || 0) - since;
+  const next = (b.ticktime || 0) - since;
+  const note = b.current >= b.maximum ? 'Full' : full > 0 ? `Full in ${fmt(full)} (${clock(fetchedAt + b.fulltime)})` : 'Refreshing…';
+  return `<div class="row"><b>${label}</b><span>${b.current} / ${b.maximum}</span></div>
+    <div class="bar"><i style="width:${pct}%;background:${colour}"></i></div>
+    <div class="dim" style="margin-bottom:8px">${note}${b.current < b.maximum && next > 0 ? ` · next +${b.increment} in ${fmt(next)}` : ''}</div>`;
+}
+
+function tick(){
+  if (!data) return;
+  const now = Date.now() / 1000, since = now - fetchedAt;
+  const st = data.status || {};
+  const colours = {green:'var(--green)', red:'var(--red)', blue:'var(--blue)'};
+  $('state').innerHTML = `<span class="pill" style="color:${colours[st.color] || 'var(--ink)'}">${esc(st.state || '–')}</span>`;
+  let desc = st.description || '';
+  if (st.until && st.until > now && st.state !== 'Traveling') desc += ` · out in ${fmt(st.until - now)}`;
+  $('stateDesc').textContent = desc;
+
+  const t = data.travel || {};
+  const left = (t.time_left || 0) - since;
+  if (t.time_left > 0 && left > 0) {
+    const total = (t.timestamp - t.departed) || 1;
+    $('travelBig').textContent = fmt(left);
+    $('travelDesc').textContent = `Flying to ${t.destination} · lands ${clock(t.timestamp)}`;
+    $('travelBar').style.width = Math.min(100, (1 - left / total) * 100) + '%';
+    document.title = `✈ ${fmt(left)} · Torn`;
+  } else {
+    const abroad = t.destination && t.destination !== 'Torn';
+    $('travelBig').textContent = t.time_left > 0 ? 'Landed' : abroad ? `In ${t.destination}` : 'In Torn';
+    $('travelDesc').textContent = t.time_left > 0 ? 'Refreshing…' : 'Not flying';
+    $('travelBar').style.width = t.time_left > 0 ? '100%' : '0';
+    document.title = 'Torn status';
+    if (t.time_left > 0 && left <= 0 && left > -2) load();
+  }
+
+  $('npcs').innerHTML = npcRows();
+  $('bars').innerHTML = bar('Energy', data.energy, 'var(--green)') + bar('Nerve', data.nerve, 'var(--red)') +
+    bar('Happy', data.happy, 'var(--amber)') + bar('Life', data.life, 'var(--blue)');
+
+  const cd = data.cooldowns || {};
+  const c = v => { const r = (v || 0) - since; return r > 0 ? fmt(r) : 'Ready'; };
+  $('cds').innerHTML = [['Drug', c(cd.drug)], ['Booster', c(cd.booster)], ['Medical', c(cd.medical)],
+    ['Cash on hand', money(data.money_onhand)], ['Points', Number(data.points || 0).toLocaleString()]]
+    .map(([a, b]) => `<div class="row"><span>${a}</span><b>${esc(b)}</b></div>`).join('');
+}
+
+$('save').addEventListener('click', () => {
+  key = $('key').value.trim();
+  if (!key) { $('setupErr').textContent = 'Paste a key first.'; return; }
+  store.set(key); $('setupErr').textContent = ''; load();
+});
+$('refresh').addEventListener('click', load);
+$('forget').addEventListener('click', () => {
+  store.del(); key = ''; data = null; $('key').value = '';
+  $('dash').hidden = true; $('setup').hidden = false;
+  $('name').textContent = 'Torn status'; $('updated').textContent = 'Enter your API key to start';
+});
+
+setInterval(tick, 1000);
+setInterval(() => { if (key && !document.hidden) load(); }, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && key) load(); });
+if (key) load();
+}
+</script>
+</body>
+</html>
