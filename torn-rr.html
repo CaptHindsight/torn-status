@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torn RR</title>
+<style>
+:root{color-scheme:dark;--bg:#141414;--card:#1f1f1f;--line:#333;--ink:#ececec;--dim:#a6a6a6;--green:#8fce4f;--blue:#62b2ec;--amber:#e8b35c;--red:#f0766b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:680px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:4px 0 0}
+h2{font-size:18px;margin:0 0 8px}
+a{color:var(--blue)}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+[hidden]{display:none!important}
+.dim{color:var(--dim);font-size:14px}p{margin:6px 0}
+.up{color:var(--green)}.down{color:var(--red)}
+.big{font-size:42px;font-weight:750;line-height:1.1;margin:2px 0 6px}
+.next{font-size:19px;font-weight:600}
+.flex{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,button,select{font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--line);padding:9px 12px;min-height:44px;background:#111;color:var(--ink)}
+input{width:100%}
+button{cursor:pointer;background:transparent}
+button.go{background:var(--green);color:#111;font-weight:700;border:0}
+button[aria-pressed=true]{background:#3a3a3a;border-color:#777}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-weight:500;color:var(--dim);font-size:13px;text-align:right;padding:4px 0 4px 6px}
+td{padding:9px 0 9px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal;overflow-wrap:anywhere}
+.terms td{text-align:left;white-space:normal;vertical-align:top;font-size:14px}
+.rungs{display:flex;gap:4px;margin:14px 0 6px}
+.rungs span{flex:1;text-align:center;padding:6px 2px;border-radius:6px;background:#2c2c2c;font-size:14px;color:var(--dim)}
+.rungs .on{background:var(--amber);color:#111;font-weight:700}
+.prog{height:8px;border-radius:4px;background:#2c2c2c;overflow:hidden;margin:8px 0}
+.prog i{display:block;height:100%;background:var(--blue)}
+svg{display:block;width:100%;height:210px}
+svg text{fill:var(--dim);font-size:12px}
+.err{color:var(--red);font-size:14px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;background:#111;padding:10px;border-radius:8px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.mini{font-size:13px;min-height:44px;padding:4px 8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Russian Roulette</h1>
+  <p class="dim"><span id="status">Paste your API key to start</span> · <a href="torn-status.html">Status page</a></p>
+
+  <section id="setup" hidden>
+    <h2>API key</h2>
+    <p class="dim">It needs log access: a Full Access key, or a custom key with <b>profile</b> and <b>log</b> ticked. The key you made for the status page works.</p>
+    <div class="flex"><input id="key" type="password" aria-label="API key" placeholder="Paste your key" autocomplete="off"><button class="go" id="save">Save and load</button></div>
+    <p class="err" id="setupErr"></p>
+    <table class="terms">
+      <tr><td class="dim">Data storage</td><td>Your RR results and opponents' names, in this browser only</td></tr>
+      <tr><td class="dim">Data sharing</td><td>Nobody</td></tr>
+      <tr><td class="dim">Purpose of use</td><td>Personal RR statistics</td></tr>
+      <tr><td class="dim">Key storage</td><td>This browser only, sent only to api.torn.com</td></tr>
+      <tr><td class="dim">Key access level</td><td>Custom: user → profile, log</td></tr>
+    </table>
+  </section>
+
+  <p class="err" id="err" role="status"></p>
+  <section id="syncBox" hidden>
+    <b id="syncText"></b><div class="prog"><i id="syncBar"></i></div>
+    <p class="dim">Newest games come first, so this run is right straight away. The longer figures fill in as it goes. If you close the page, it carries on next time.</p>
+  </section>
+
+  <div id="dash" hidden>
+    <section>
+      <h2>This run</h2>
+      <div id="run"></div>
+      <div class="flex" style="margin-top:12px"><button id="fresh">Start a fresh run</button><button id="auto" hidden>Back to automatic</button><button id="now">Check now</button></div>
+      <details><summary class="dim">Change my ladder</summary>
+        <label class="dim" for="ladder">Stakes in millions, lowest first. The last one repeats until you're back up.</label>
+        <input id="ladder" inputmode="text" style="margin-top:6px">
+        <p class="err" id="ladderErr"></p>
+      </details>
+    </section>
+
+    <section><h2>Win rate and profit</h2>
+      <table><thead><tr><th>Period</th><th>Won–lost</th><th>Win rate</th><th>Profit</th></tr></thead><tbody id="periods"></tbody></table>
+      <p class="dim">Days run on Torn time. Profit is stakes only, before the cost of medical items.</p>
+    </section>
+
+    <section><h2>Over time</h2>
+      <div class="flex" id="chartCtl">
+        <button data-m="rate">Win rate</button><button data-m="profit">Profit</button>
+        <select id="range" aria-label="Chart period"><option value="30">30 days</option><option value="365">1 year</option><option value="0">All</option></select>
+      </div>
+      <svg id="chart" role="img" style="margin-top:12px"></svg><p class="dim" id="chartNote"></p>
+    </section>
+
+    <section><h2>By stake</h2>
+      <table><thead><tr><th>Stake</th><th>Won–lost</th><th>Win rate</th><th>Profit</th></tr></thead><tbody id="stakes"></tbody></table>
+    </section>
+
+    <section><h2>Against each player</h2>
+      <div class="flex"><input id="find" aria-label="Find a player" placeholder="Name or ID" style="flex:1 1 130px;width:auto">
+        <select id="sort" aria-label="Sort players"><option value="n">Most played</option><option value="best">Won most from</option><option value="worst">Lost most to</option><option value="last">Most recent</option></select></div>
+      <table style="margin-top:8px"><thead><tr><th>Player</th><th>Won–lost</th><th>Win rate</th><th>Profit</th></tr></thead><tbody id="opps"></tbody></table>
+      <p class="dim" id="oppNote"></p><button id="more">Show more</button>
+    </section>
+
+    <section><h2>Last 20 games</h2>
+      <p class="dim">If the run above starts in the wrong place, tap Start here on its first game.</p>
+      <table><thead><tr><th>Game</th><th>Stake</th><th>Result</th><th></th></tr></thead><tbody id="recent"></tbody></table>
+    </section>
+
+    <section><details id="raw"><summary>What Torn sent for the last game</summary><p class="dim">Useful if a stake or player looks wrong. There's no API key in it.</p><pre id="rawText"></pre><button id="copy">Copy</button></details>
+      <div class="flex"><button id="reload">Reload all history</button><button id="forget">Forget key and data</button></div>
+    </section>
+  </div>
+  <p class="dim">RR page · Version 1</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i), M=1e6, DAY=86400;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+// Same plain-text key the status page saves
+let key='';try{key=localStorage.getItem('tornKey')||''}catch{}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)), nowS=()=>Date.now()/1000;
+const cash=n=>{const a=Math.abs(n);const f=(x,u)=>(+x.toFixed(x<10?2:x<100?1:0)).toLocaleString('en-GB')+u;return '$'+(a>=1e9?f(a/1e9,'b'):a>=M?f(a/M,'m'):a>=1e3?f(a/1e3,'k'):Math.round(a))};
+const signed=n=>`<span class="${n>0?'up':n<0?'down':''}">${n>0?'+':n<0?'−':''}${cash(n)}</span>`;
+const when=t=>new Date(t*1000).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'UTC'});
+const dateOnly=t=>new Date(t*1000).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+
+/* ---------- storage ---------- */
+let db=null, gen=0;
+const openDB=()=>new Promise(r=>{try{const q=indexedDB.open('tornRR',1);q.onupgradeneeded=()=>{q.result.createObjectStore('g',{keyPath:'id'});q.result.createObjectStore('m')};q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const readAll=()=>new Promise(r=>{if(!db)return r([]);const q=db.transaction('g').objectStore('g').getAll();q.onsuccess=()=>r(q.result);q.onerror=()=>r([])});
+const readMeta=()=>new Promise(r=>{if(!db)return r(null);const q=db.transaction('m').objectStore('m').get('meta');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)});
+// Games and the cursor go in one transaction, so a closed page never leaves a gap
+const commit=(list)=>new Promise(r=>{if(!db)return r();const t=db.transaction(['g','m'],'readwrite');for(const g of list)t.objectStore('g').put(g);t.objectStore('m').put({...meta},'meta');t.oncomplete=r;t.onerror=t.onabort=()=>{$('err').textContent='This browser would not save the history, so it will load again next time.';r()}});
+const wipe=()=>new Promise(r=>{if(!db)return r();const t=db.transaction(['g','m'],'readwrite');t.objectStore('g').clear();t.objectStore('m').clear();t.oncomplete=t.onerror=r});
+
+let games=new Map(), list=[], meta={head:0,cursor:0,done:false}, me=0, raw=null;
+let names=ls.get('rrNames',{}), mark=ls.get('rrMark',null), rungs=ls.get('rrLadder',[1,2,5,10,20]);
+let mode='rate', oppShow=15;
+
+/* ---------- Torn ---------- */
+async function api(path){
+  const r=await fetch(`https://api.torn.com/${path}&key=${encodeURIComponent(key)}&comment=RRPage`);
+  const j=await r.json();
+  if(j.error)throw Object.assign(new Error(j.error.error),{code:j.error.code});
+  return j;
+}
+function parse(id,l){
+  const d=l.data||{}, win=Number(l.log)===8395;
+  const pot=Number(d.pot??d.pot_total??d.winnings??0), bet=pot?pot/2:Number(d.bet??d.bet_amount??0);
+  let opp=0;
+  for(const k of ['opponent','opponent_id','user','user_id','player','target','winner','loser']){
+    let v=d[k]; if(v&&typeof v==='object')v=v.id??v.ID??v.user_id;
+    v=Number(v); if(Number.isInteger(v)&&v>0&&v!==me){opp=v;break}
+  }
+  return {id:String(id),t:Number(l.timestamp),w:win?1:0,b:bet,o:opp};
+}
+async function page(from,to){
+  const j=await api(`user/?selections=log&log=8395,8396${from?`&from=${from}`:''}${to?`&to=${to}`:''}`);
+  const out=Object.entries(j.log||{}).filter(([,l])=>[8395,8396].includes(Number(l.log))).map(([id,l])=>({g:parse(id,l),l}));
+  out.sort((a,b)=>b.g.t-a.g.t);
+  if(out[0]&&(!raw||out[0].g.t>=raw.timestamp))raw=out[0].l;
+  return out.map(x=>x.g);
+}
+async function catchUp(my){
+  if(!meta.head)return;
+  let to=0,all=new Map();
+  for(;;){
+    const p=await page(meta.head-1,to); if(my!==gen)return;
+    let fresh=0; for(const g of p)if(!all.has(g.id)){all.set(g.id,g);fresh++}
+    if(!p.length||p.some(g=>g.t<=meta.head))break;
+    const old=p[p.length-1].t; to=fresh?old:old-1; await sleep(1100);
+  }
+  const add=[...all.values()].filter(g=>!games.has(g.id));
+  if(add.length){for(const g of add)games.set(g.id,g);meta.head=Math.max(meta.head,...add.map(g=>g.t));await commit(add)}
+  return add.length;
+}
+let busy=false, lastDraw=0, fatal=false;
+async function sync(){
+  if(busy||!key||fatal)return; busy=true; const my=gen;
+  try{
+    if(!me){const p=await api('user/?selections=profile');if(my!==gen)return;me=p.player_id;
+      if(meta.me&&meta.me!==me){await wipe();games=new Map();meta={head:0,cursor:0,done:false}}
+      meta.me=me; $('setup').hidden=true}
+    const added=await catchUp(my); if(my!==gen)return;
+    ok(); if(added||!lastDraw)draw();
+    let empties=0,n=0;
+    while(!meta.done){
+      const p=await page(0,meta.cursor); if(my!==gen)return;
+      const add=p.filter(g=>!games.has(g.id));
+      if(p.length){const old=p[p.length-1].t;meta.head=meta.head||p[0].t;meta.cursor=add.length?old:old-1;empties=0}
+      else if(++empties>1)meta.done=true;
+      for(const g of add)games.set(g.id,g);
+      await commit(add); if(my!==gen)return;
+      ok(); if(nowS()-lastDraw>4||meta.done)draw(); progress();
+      if(meta.done)break;
+      await sleep(1100);
+      if(++n%15===0){await catchUp(my);if(my!==gen)return;await sleep(1100)}
+    }
+  }catch(e){
+    if(my!==gen)return;
+    const c=e.code;
+    if([2,10,13,16,18].includes(c)){fatal=true;$('setup').hidden=false;$('setupErr').textContent=c===16?"That key can't read your log. Make one with profile and log ticked.":'Torn said: '+e.message}
+    else $('err').textContent=c===5?'Torn is asking for a short break. Carrying on in a minute.':c===14?"You've hit Torn's daily log limit. The rest will load tomorrow.":c?'Torn said: '+e.message+'. Trying again shortly.':"Couldn't reach Torn. Trying again shortly.";
+    hold=nowS()+(c===5?60:c===14?3600:c?30:15);
+  }finally{busy=false;if(my!==gen)sync()}
+}
+let hold=0;
+const ok=()=>{$('err').textContent='';$('status').textContent='Checked '+new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+function progress(){
+  $('syncBox').hidden=meta.done; if(meta.done)return;
+  $('syncText').textContent=`Loading history: ${games.size.toLocaleString('en-GB')} games${meta.cursor?`, back to ${dateOnly(meta.cursor)}`:''}`;
+  $('syncBar').style.width=Math.min(97,games.size/750)+'%';
+}
+
+/* ---------- the run ---------- */
+function runs(){
+  const R=rungs.map(x=>x*M), blank=()=>({net:0,n:0,w:0,low:0,k:0,last:null,start:null});
+  let i=Math.max(0,list.length-5000), pinned=false, cur=blank(), done=null, left=null;
+  if(mark){const k=list.findIndex(g=>g.id===mark.id);if(k>=0){i=mark.after?k+1:k;pinned=!mark.after}}
+  for(;i<list.length;i++){
+    const g=list[i];
+    // Dropping back to the bottom stake while down means a new run, unless you chose the start yourself
+    if(cur.n&&!pinned&&g.b<=R[0]&&cur.last.b>R[0]){left={...cur,end:g.t};cur=blank()}
+    cur.start??=g; cur.last=g; cur.n++; cur.w+=g.w; cur.net+=g.w?g.b:-g.b; cur.low=Math.min(cur.low,cur.net);
+    // Remember the highest rung reached, so a small side game doesn't knock you down the ladder
+    let at=R.findIndex(r=>r>=g.b);if(at<0)at=R.length-1;cur.k=Math.max(cur.k,Math.min(at+(g.w?0:1),R.length-1));
+    if(cur.net>0){done=cur;cur=blank();pinned=false}
+  }
+  const k=cur.n?cur.k:0;
+  const bet=R[k], need=cur.n?Math.floor(-cur.net/bet)+1:1;
+  return{cur,done,left,k,bet,need,finish:cur.net+need*bet};
+}
+function drawRun(){
+  const r=runs(),c=r.cur;let h='';
+  if(!c.n){
+    h=`<div class="big up">Clear</div><div class="next">Next stake: ${cash(r.bet)}</div>`;
+    if(r.done)h+=`<p class="dim">Last run finished ${signed(r.done.net)} after ${r.done.n} game${r.done.n>1?'s':''}, ${when(r.done.last.t)}.${r.done.low<0?` Lowest point −${cash(r.done.low)}.`:''}</p>`;
+  }else{
+    h=`<div class="big ${c.net<0?'down':''}">${c.net<0?cash(c.net)+' down':'Level'}</div>
+    <div class="next">${r.need===1?`Win one at ${cash(r.bet)}`:`${r.need} wins to go at ${cash(r.bet)}`}, finishing ${cash(r.finish)} up</div>
+    <p class="dim">${r.need>1?'Each loss adds one more win. ':''}${c.n} game${c.n>1?'s':''} so far (${c.w} won, ${c.n-c.w} lost), started ${when(c.start.t)}. Lowest point −${cash(c.low)}.</p>`;
+  }
+  h+=`<div class="rungs">${rungs.map((x,i)=>`<span class="${i===r.k?'on':''}">${cash(x*M)}</span>`).join('')}</div>`;
+  if(!(mark&&!mark.after)&&r.left&&nowS()-r.left.end<2*DAY)h+=`<p class="dim">You went back to ${cash(rungs[0]*M)} while ${cash(r.left.net)} down on ${when(r.left.end)}, so I counted a new run. <button class="mini" data-mark="${esc(r.left.start.id)}">Carry on the old one</button></p>`;
+  $('run').innerHTML=h; $('auto').hidden=!mark;
+}
+
+/* ---------- stats ---------- */
+const tally=a=>{let w=0,p=0;for(const g of a){w+=g.w;p+=g.w?g.b:-g.b}return{n:a.length,w,p}};
+const pct=s=>s.n?(s.w/s.n*100).toFixed(1)+'%':'–';
+const row=(label,s)=>`<tr><td>${label}</td><td>${s.w.toLocaleString('en-GB')}–${(s.n-s.w).toLocaleString('en-GB')}</td><td>${pct(s)}</td><td>${signed(s.p)}</td></tr>`;
+function draw(){
+  lastDraw=nowS(); list=[...games.values()].sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));
+  $('dash').hidden=!list.length&&!meta.done; progress(); if($('dash').hidden)return;
+  drawRun();
+  const n=nowS(), mid=Math.floor(n/DAY)*DAY;
+  const since=t=>tally(list.filter(g=>g.t>=t));
+  $('periods').innerHTML=[['Today',mid],['7 days',n-7*DAY],['30 days',n-30*DAY],['90 days',n-90*DAY],['1 year',n-365*DAY],['All loaded',0]].map(([l,t])=>row(l,since(t))).join('');
+  const R=rungs.map(x=>x*M);
+  const bands=R.map((r,i)=>[i?`Over ${cash(R[i-1])} to ${cash(r)}`:`Up to ${cash(r)}`,i?R[i-1]:-1,r]);bands.push([`Over ${cash(R[R.length-1])}`,R[R.length-1],Infinity]);
+  $('stakes').innerHTML=bands.map(([l,a,b])=>[l,tally(list.filter(g=>g.b>a&&g.b<=b))]).filter(x=>x[1].n).map(x=>row(...x)).join('');
+  drawChart(); drawOpps();
+  $('recent').innerHTML=list.slice(-20).reverse().map(g=>`<tr><td>${g.o?nameOf(g.o):'Unknown'}<br><span class="dim">${when(g.t)}</span></td><td>${cash(g.b)}</td><td class="${g.w?'up':'down'}">${g.w?'Won':'Lost'}</td><td><button class="mini" data-mark="${esc(g.id)}">Start here</button></td></tr>`).join('');
+  if(raw)$('rawText').textContent=JSON.stringify(raw,null,1);
+  $('raw').hidden=!raw;
+  const bad=list.slice(-20).filter(g=>!g.b||!g.o).length;
+  if(bad){$('err').textContent='Some games came through without a stake or player. Copy "What Torn sent" at the bottom and send it to Claude.'}
+}
+function drawChart(){
+  document.querySelectorAll('#chartCtl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  const svg=$('chart'),W=svg.clientWidth||320,H=210,days=+$('range').value,end=nowS();
+  const a=days?list.filter(g=>g.t>=end-days*DAY):list;
+  if(a.length<2){svg.innerHTML='';$('chartNote').textContent='Not enough games in this period yet.';return}
+  const t0=days?Math.max(end-days*DAY,a[0].t):a[0].t,N=Math.min(30,Math.max(2,Math.ceil((end-t0)/DAY))),step=(end-t0)/N;
+  const B=Array.from({length:N},()=>({n:0,w:0,p:0}));
+  for(const g of a){const b=B[Math.min(N-1,Math.floor((g.t-t0)/step))];b.n++;b.w+=g.w;b.p+=g.w?g.b:-g.b}
+  let pts=[],run=0;
+  if(mode==='rate')B.forEach((b,i)=>{if(b.n>=20)pts.push([t0+(i+.5)*step,b.w/b.n*100])});
+  else{pts.push([t0,0]);B.forEach((b,i)=>{run+=b.p;pts.push([t0+(i+1)*step,run])})}
+  const base=mode==='rate'?50:0;
+  if(pts.length<2){svg.innerHTML='';$('chartNote').textContent='Not enough games in this period to draw a win rate yet.';return}
+  let lo=Math.min(base,...pts.map(p=>p[1])),hi=Math.max(base,...pts.map(p=>p[1])),pad=(hi-lo||2)*.1;lo-=pad;hi+=pad;
+  const L=58,X=t=>L+(t-t0)/(end-t0)*(W-L-8),Y=v=>10+(hi-v)/(hi-lo)*(H-40),lab=v=>mode==='rate'?v.toFixed(1)+'%':(v<0?'−':'')+cash(v);
+  const marks=[hi-pad,lo+pad].filter(v=>Math.abs(Y(v)-Y(base))>16).concat(base);
+  svg.innerHTML=marks.map(v=>`<line x1="${L}" x2="${W-8}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===base?'#888':'#333'}" ${v===base?'stroke-dasharray="4 4"':''}/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${lab(v)}</text>`).join('')
+   +`<polyline fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linejoin="round" points="${pts.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`
+   +`<text x="${L}" y="${H-6}">${dateOnly(t0)}</text><text x="${W-8}" y="${H-6}" text-anchor="end">Now</text>`;
+  const s=tally(a),d=step/DAY;
+  $('chartNote').innerHTML=mode==='rate'?`${pct(s)} over ${s.n.toLocaleString('en-GB')} games. Each point covers ${d<1.5?'about a day':'about '+Math.round(d)+' days'}; anything with under 20 games is left out.`:`${signed(s.p)} over ${s.n.toLocaleString('en-GB')} games.`;
+}
+const nameOf=o=>`<a href="https://www.torn.com/profiles.php?XID=${Number(o)}" target="_blank" rel="noopener">${esc(names[o]||'#'+o)}</a>`;
+let want=[], naming=false;
+function drawOpps(){
+  const m=new Map();
+  for(const g of list){if(!g.o)continue;let s=m.get(g.o);if(!s)m.set(g.o,s={o:g.o,n:0,w:0,p:0,last:0});s.n++;s.w+=g.w;s.p+=g.w?g.b:-g.b;s.last=g.t}
+  const q=$('find').value.trim().toLowerCase(),k=$('sort').value;
+  let a=[...m.values()]; if(q)a=a.filter(s=>String(s.o).includes(q)||(names[s.o]||'').toLowerCase().includes(q));
+  a.sort({n:(x,y)=>y.n-x.n,best:(x,y)=>y.p-x.p,worst:(x,y)=>x.p-y.p,last:(x,y)=>y.last-x.last}[k]);
+  const show=a.slice(0,oppShow);
+  $('opps').innerHTML=show.map(s=>row(nameOf(s.o),s)).join('');
+  $('oppNote').textContent=a.length?`${a.length.toLocaleString('en-GB')} player${a.length>1?'s':''}${q?' match':' faced'}.`:q?'No match. Names only work for players already shown here, so try their ID.':'No players yet.';
+  $('more').hidden=a.length<=oppShow;
+  want=[...new Set([...list.slice(-20).map(g=>g.o),...show.map(s=>s.o)])].filter(o=>o&&!names[o]); fillNames();
+}
+async function fillNames(){
+  if(naming||!key||!me)return; naming=true; let got=0;
+  try{while(want.length&&got<40){const o=want.shift();if(names[o])continue;const p=await api(`user/${o}?selections=profile`);names[o]=p.name||'#'+o;got++;await sleep(1300)}}
+  catch(e){if(e.code===6)want=[]}
+  naming=false; if(got){ls.set('rrNames',names);draw()}
+}
+
+/* ---------- controls ---------- */
+const setMark=m=>{mark=m;m?ls.set('rrMark',m):ls.del('rrMark');drawRun()};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-mark]');if(b){setMark({id:b.dataset.mark});$('run').scrollIntoView({block:'center'})}
+  const c=e.target.closest('[data-m]');if(c){mode=c.dataset.m;drawChart()}});
+$('fresh').onclick=()=>{if(list.length)setMark({id:list[list.length-1].id,after:true})};
+$('auto').onclick=()=>setMark(null);
+$('now').onclick=()=>{hold=0;$('status').textContent='Checking…';sync()};
+$('ladder').value=rungs.join(', ');
+$('ladder').onchange=()=>{const a=$('ladder').value.split(/[\s,]+/).filter(Boolean).map(Number);
+  if(!a.length||a.length>10||a.some((x,i)=>!(x>0)||(i&&x<=a[i-1]))){$('ladderErr').textContent='Use numbers going up, like 1, 2, 5, 10, 20.';return}
+  $('ladderErr').textContent='';rungs=a;ls.set('rrLadder',a);draw()};
+$('range').onchange=drawChart; $('find').oninput=()=>{oppShow=15;drawOpps()}; $('sort').onchange=()=>{oppShow=15;drawOpps()};
+$('more').onclick=()=>{oppShow+=15;drawOpps()};
+$('copy').onclick=()=>navigator.clipboard.writeText($('rawText').textContent).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Select the text to copy it');
+$('save').onclick=()=>{const k=$('key').value.trim();if(!k){$('setupErr').textContent='Paste a key first.';return}key=k;try{localStorage.setItem('tornKey',k)}catch{}$('key').value='';$('setupErr').textContent='';fatal=false;me=0;hold=0;sync()};
+async function clearAll(){gen++;games=new Map();list=[];meta={head:0,cursor:0,done:false,me};raw=null;setMark(null);lastDraw=0;await wipe();$('dash').hidden=true}
+// Two taps, because both throw saved history away
+const twice=(id,ask,fn)=>{const b=$(id),t=b.textContent;let armed=0;b.onclick=()=>{if(Date.now()-armed<4000){armed=0;b.textContent=t;fn()}else{armed=Date.now();b.textContent=ask;setTimeout(()=>b.textContent=t,4000)}}};
+twice('reload','Tap again to reload',async()=>{await clearAll();progress();sync()});
+twice('forget','Tap again to forget',async()=>{key='';try{localStorage.removeItem('tornKey')}catch{}ls.del('rrNames');names={};me=0;await clearAll();$('syncBox').hidden=true;$('setup').hidden=false;$('status').textContent='Paste your API key to start'});
+setInterval(()=>{if(!document.hidden&&nowS()>hold)sync()},15000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&nowS()>hold)sync()});
+let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>list.length&&drawChart(),150)});
+(async()=>{
+  db=await openDB(); meta=await readMeta()||meta; for(const g of await readAll())games.set(g.id,g);
+  if(games.size)draw(); lastDraw=0;
+  if(key){progress();sync()}else $('setup').hidden=false;
+})();
+}
+</script>
+</body>
+</html>
