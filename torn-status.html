@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Torn status</title>
+<meta name="claude:search" content="A dark personal status dashboard for the browser game Torn. The top list says what to do about energy, nerve, cash on hand, drug and booster cooldowns, daily refills, city shop buying, unread events, racing and flying, with travel, NPC loot timers, travel profit, cooldowns and market activity below. Uses the player's own Torn API key, or example data.">
 <style>
-:root{--bg:#141414;--card:#1f1f1f;--line:#2e2e2e;--ink:#e8e8e8;--dim:#9a9a9a;--green:#7fbf3f;--blue:#4fa3e0;--amber:#e0a84f;--red:#e05a4f}
+:root{color-scheme:dark;--bg:#141414;--card:#1f1f1f;--line:#2e2e2e;--ink:#e8e8e8;--dim:#a3a3a3;--green:#7fbf3f;--blue:#4fa3e0;--amber:#e0a84f;--red:#f0776d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 main{max-width:640px;margin:0 auto;padding:16px}
@@ -20,15 +21,23 @@ h1{font-size:26px;margin:4px 0 2px}
 .dim{color:var(--dim);font-size:14px}
 input,button{font:inherit;font-size:16px;border-radius:8px;border:1px solid var(--line);padding:10px 12px;min-height:44px}
 input{background:#111;color:var(--ink);width:100%}
-select{font:inherit;font-size:16px;background:#111;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px}
 button{background:var(--green);color:#111;font-weight:700;border:0;cursor:pointer}
 button.ghost{background:transparent;color:var(--dim);border:1px solid var(--line);font-weight:500}
+select{font:inherit;font-size:16px;background:#111;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;min-height:44px}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 .flex{display:flex;gap:8px;flex-wrap:wrap}
 .err{color:var(--red);font-size:14px}
 ul{list-style:none;margin:0;padding:0}
-li{padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+li{padding:8px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
 li:first-child{border-top:0}
 .pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:600;background:#2b2b2b}
+.ask{display:grid;grid-template-columns:76px minmax(0,1fr);gap:0 12px;padding:12px 0;border-top:1px solid var(--line)}
+.ask:first-child{border-top:0;padding-top:0}
+.ask>span{color:var(--dim);font-size:15px;padding-top:3px}
+.ask b{font-size:20px;line-height:1.3;display:block}
+.act b{color:var(--green)}.soon b{color:var(--amber)}.warn b{color:var(--red)}.ok b{color:var(--dim);font-weight:600}
+summary{cursor:pointer;padding:10px 0;color:var(--dim)}
+td{padding:4px 8px 4px 0;vertical-align:top;font-size:14px}
 </style>
 </head>
 <body>
@@ -38,18 +47,19 @@ li:first-child{border-top:0}
 
   <div class="card" id="setup">
     <h2>API key</h2>
-    <p class="dim">Get one in Torn under Settings → API Keys. A Limited key covers status, travel and bars. Market history needs the log, which needs a Full Access key (or a custom key with log ticked). The key is kept only in this browser and sent only to api.torn.com.</p>
+    <p class="dim"><a href="https://www.torn.com/preferences.php#tab=api?step=addNewKey&amp;title=Torn%20Status&amp;user=profile,bars,travel,cooldowns,money,log,newevents,icons,refills&amp;torn=items" target="_blank" rel="noopener" style="color:var(--blue)">Make a key in Torn with the right boxes ticked</a>, then paste it here. The key is kept only in this browser and sent only to api.torn.com.</p>
     <div class="flex">
-      <input id="key" type="password" placeholder="Paste your key" autocomplete="off">
+      <input id="key" type="password" placeholder="Paste your key" aria-label="Torn API key" autocomplete="off">
       <button id="save">Save &amp; load</button>
+      <button class="ghost" id="example">Show an example</button>
     </div>
-    <div class="err" id="setupErr"></div>
-    <table style="width:100%;font-size:14px;margin-top:12px;border-collapse:collapse">
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data storage</td><td>Nothing is stored except NPC hospital release times, kept in this browser only</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Data sharing</td><td>None. Your key and data go only between api.torn.com and this page. Abroad stock is read from YATA's public feed without your key</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Purpose of use</td><td>Personal status dashboard: travel, bars, cooldowns, NPC loot levels, market log</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key storage</td><td>Saved in this browser only, never shared. "Forget key" deletes it</td></tr>
-      <tr><td class="dim" style="padding:4px 8px 4px 0;vertical-align:top">Key access level</td><td>Custom: user → profile, bars, travel, cooldowns, money, log; torn → items</td></tr>
+    <div class="err" id="setupErr" role="alert"></div>
+    <table>
+      <tr><td class="dim">Data storage</td><td>Your cash limit, travel profit choices and NPC hospital release times, in this browser only</td></tr>
+      <tr><td class="dim">Data sharing</td><td>None. Your key and data go only between api.torn.com and this page. Abroad stock is read from YATA's public feed without your key</td></tr>
+      <tr><td class="dim">Purpose of use</td><td>Personal status dashboard</td></tr>
+      <tr><td class="dim">Key storage</td><td>Saved in this browser only, never shared. "Forget key" deletes it</td></tr>
+      <tr><td class="dim">Key access level</td><td>Custom: user → profile, bars, travel, cooldowns, money, log, newevents, icons, refills; torn → items</td></tr>
     </table>
   </div>
 
@@ -57,20 +67,26 @@ li:first-child{border-top:0}
     <div class="card" id="topbars"></div>
 
     <div class="card">
-      <h2>Status</h2>
-      <div class="big" id="state">–</div>
-      <div class="dim" id="stateDesc"></div>
+      <h2>What needs doing</h2>
+      <div id="asks"></div>
     </div>
 
     <div class="card">
-      <h2>Travel</h2>
-      <div class="big" id="travelBig">–</div>
+      <h2>Unread events</h2>
+      <div id="events"><div class="dim">Loading…</div></div>
+    </div>
+
+    <div class="card">
+      <h2>Status &amp; travel</h2>
+      <div id="state"></div>
+      <div class="dim" id="stateDesc"></div>
+      <div class="big" id="travelBig" style="margin-top:10px">–</div>
       <div class="dim" id="travelDesc"></div>
       <div class="bar"><i id="travelBar" style="background:var(--blue);width:0"></i></div>
     </div>
 
     <div class="card">
-      <h2>NPC loot levels <span class="dim" style="font-weight:400">· next to hit level IV first</span></h2>
+      <h2>NPC loot levels, next to hit level IV first</h2>
       <div id="npcs"><div class="dim">Loading…</div></div>
     </div>
 
@@ -93,6 +109,8 @@ li:first-child{border-top:0}
     <div class="card">
       <h2>Cooldowns &amp; cash</h2>
       <div id="cds"></div>
+      <label class="dim" for="limit">Tell me to bank cash above ($)</label>
+      <input id="limit" type="text" inputmode="numeric">
     </div>
 
     <div class="card">
@@ -104,8 +122,9 @@ li:first-child{border-top:0}
       <button id="refresh">Refresh now</button>
       <button class="ghost" id="forget">Forget key</button>
     </div>
-    <p class="dim">Auto-refreshes every 60 seconds; timers count down live in between. · Version 3</p>
-    <div class="err" id="err"></div>
+    <p class="dim">Auto-refreshes every 60 seconds; timers count down live in between. · Version 4</p>
+    <p class="dim">Something says your key doesn't cover it? <a href="https://www.torn.com/preferences.php#tab=api?step=addNewKey&amp;title=Torn%20Status&amp;user=profile,bars,travel,cooldowns,money,log,newevents,icons,refills&amp;torn=items" target="_blank" rel="noopener" style="color:var(--blue)">Make a new key</a>, then tap Forget key and paste the new one.</p>
+    <div class="err" id="err" role="alert"></div>
   </div>
 </main>
 
@@ -113,12 +132,13 @@ li:first-child{border-top:0}
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const store = {
-  get(){ try { return localStorage.getItem('tornKey') || ''; } catch { return ''; } },
-  set(v){ try { localStorage.setItem('tornKey', v); } catch {} },
-  del(){ try { localStorage.removeItem('tornKey'); } catch {} }
-};
-let key = store.get(), data = null, fetchedAt = 0, timer = null;
+const read = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const write = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const drop = k => { try { localStorage.removeItem(k); } catch {} };
+let key = read('tornKey'), data = null, fetchedAt = 0, demo = false;
+let events = null, eventsErr = '', icons = null, iconsErr = '';
+let refills = null, refillsErr = '', shop = null, shopErr = '';
+let limit = Number(read('tornCashLimit')) || 1000000;
 
 const fmt = s => {
   s = Math.max(0, Math.round(s));
@@ -129,29 +149,191 @@ const clock = ts => new Date(ts * 1000).toLocaleTimeString([], {hour:'2-digit', 
 const money = n => '$' + Number(n || 0).toLocaleString();
 
 async function api(path){
-  const r = await fetch(`https://api.torn.com/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}&comment=StatusApp`);
+  let r;
+  try {
+    r = await fetch(`https://api.torn.com/${path}${path.includes('?') ? '&' : '?'}key=${encodeURIComponent(key)}&comment=StatusApp`);
+  } catch {
+    throw new Error("Couldn't reach Torn. If you're on the claude.ai copy, it isn't allowed to connect: open the downloaded torn-status.html in Firefox instead. Otherwise check your connection.");
+  }
   const j = await r.json();
-  if (j.error) throw Object.assign(new Error(j.error.error), {code: j.error.code});
+  if (j.error) throw Object.assign(new Error(j.error.code === 16 ? "Your key doesn't cover this. Make a new one with the link at the bottom of the page" : 'Torn said: ' + j.error.error), {code: j.error.code});
   return j;
 }
 
+function show(){
+  $('setup').hidden = true; $('dash').hidden = false;
+  $('name').textContent = `${data.name} [${data.player_id}]`;
+  $('updated').textContent = demo ? 'Example data, not your account' : 'Updated ' + new Date().toLocaleTimeString();
+}
+
 async function load(){
+  if (demo) return;
   $('err').textContent = '';
   try {
     data = await api('user/?selections=profile,bars,travel,cooldowns,money');
     fetchedAt = Date.now() / 1000;
-    $('setup').hidden = true; $('dash').hidden = false;
-    $('name').textContent = `${data.name} [${data.player_id}]`;
-    $('updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
-    tick();
+    show(); tick();
   } catch (e) {
-    if (!data) { $('setup').hidden = false; $('setupErr').textContent = 'Torn said: ' + e.message; }
-    else $('err').textContent = 'Refresh failed: ' + e.message;
+    if (!data) { $('setup').hidden = false; $('setupErr').textContent = e.message; }
+    else $('err').textContent = 'Refresh failed. ' + e.message;
     return;
   }
-  loadMarket();
+  loadEvents(); loadIcons(); loadRefills(); loadShop(); loadMarket();
   loadNPCs().then(tick);
   loadProfit();
+}
+
+// ---- Events: anything matching NEEDS is flagged, everything else can wait ----
+const NEEDS = [
+  [/\b(attacked|mugged|hospitali[sz]ed|robbed|arrested|jailed)\b.*\byou\b|\byou (were|have been) (attacked|mugged|hospitali[sz]ed|robbed|arrested|jailed)/i, 'Someone hit you'],
+  [/bounty/i, 'Bounty'],
+  [/\btrade\b/i, 'Trade'],
+  [/overdue|\bloan\b|\bowe\b|\bupkeep\b/i, 'Money due'],
+  [/\brent(al|ed)?\b|\blease\b/i, 'Property'],
+  [/expire[sd]?|expiring|run(ning)? out/i, 'Running out'],
+  [/invit(e|ed|ation)|\bappli(ed|cation)\b/i, 'Needs an answer'],
+  [/organi[sz]ed crime|ranked war|territory war|\bchain\b/i, 'Faction']
+];
+const plain = h => new DOMParser().parseFromString(String(h ?? ''), 'text/html').body.textContent;
+const why = t => (NEEDS.find(([re]) => re.test(t)) || [])[1] || '';
+const setEvents = raw => {
+  events = Object.values(raw || {}).map(e => {
+    const text = plain(e.event ?? e.text ?? '');
+    return { text, ts: e.timestamp || 0, why: why(text) };
+  }).sort((a, b) => b.ts - a.ts);
+};
+
+async function loadEvents(){
+  try { setEvents((await api('user/?selections=newevents')).events); eventsErr = ''; }
+  catch (e) { events = null; eventsErr = e.message; }
+  drawEvents(); tick();
+}
+
+function drawEvents(){
+  if (!events) { $('events').innerHTML = `<div class="err">${esc(eventsErr)}</div>`; return; }
+  const li = e => `<li>${e.why ? `<b style="color:var(--red)">${esc(e.why)}</b><br>` : ''}${esc(e.text)}<br><span class="dim">${esc(new Date(e.ts * 1000).toLocaleString([], {dateStyle:'short', timeStyle:'short'}))}</span></li>`;
+  const need = events.filter(e => e.why), rest = events.filter(e => !e.why);
+  $('events').innerHTML = (need.length ? `<ul>${need.map(li).join('')}</ul>` : '<div class="dim">Nothing flagged.</div>') +
+    (rest.length ? `<details><summary>${rest.length} that can probably wait</summary><ul>${rest.map(li).join('')}</ul></details>` : '');
+}
+
+// ---- Racing shows up as one of your status icons ----
+async function loadIcons(){
+  try {
+    const raw = (await api('user/?selections=icons')).icons || {};
+    icons = Object.values(raw).map(i => typeof i === 'string' ? i : `${i.title || ''} - ${i.description || ''}`);
+    iconsErr = '';
+  } catch (e) { icons = null; iconsErr = e.message; }
+  tick();
+}
+
+// ---- Refills used today ----
+async function loadRefills(){
+  try { refills = (await api('user/?selections=refills')).refills || {}; refillsErr = ''; }
+  catch (e) { refills = null; refillsErr = e.message; }
+  tick();
+}
+
+// ---- City shop buying today. Torn's day starts at midnight UTC. Needs the log. ----
+const SHOP_LOG = 4200, BEER = 180, SHOP_MAX = 100;
+const dayStart = () => Math.floor(Date.now() / 86400000) * 86400;
+async function loadShop(){
+  try {
+    const from = dayStart(), j = await api(`user/?selections=log&log=${SHOP_LOG}&from=${from}`);
+    shop = { total: 0, beer: 0 };
+    for (const l of Object.values(j.log || {})) {
+      if (l.timestamp < from) continue;
+      const d = l.data || {};
+      const list = d.items ? Object.values(d.items) : [{ id: d.item?.id ?? d.item, qty: d.quantity }];
+      for (const i of list) {
+        const q = Number(i.qty ?? i.quantity ?? 1) || 1;
+        shop.total += q; if (Number(i.id) === BEER) shop.beer += q;
+      }
+    }
+    shopErr = '';
+  } catch (e) { shop = null; shopErr = e.code === 16 ? 'Needs a Full Access key, or a custom key with log ticked' : e.message; }
+  tick();
+}
+
+// ---- The answers ----
+function where(now, since){
+  const st = data.status || {}, t = data.travel || {};
+  const left = (t.time_left || 0) - since;
+  if (left > 0) return { at: 'flying', dest: t.destination, left };
+  if (/hospital|jail/i.test(st.state || '') && (!st.until || st.until > now)) return { at: 'stuck', state: st.state, left: st.until ? st.until - now : 0 };
+  if (t.destination && t.destination !== 'Torn') return { at: 'abroad', dest: t.destination };
+  return { at: 'torn' };
+}
+
+function spend(label, b, w, since, verb){
+  if (!b) return [label, 'ok', "Couldn't check", ''];
+  const amount = `${b.current} / ${b.maximum}`;
+  const left = (b.fulltime || 0) - since, isFull = b.current >= b.maximum || left <= 0;
+  const can = w.at === 'torn';
+  const block = w.at === 'stuck' ? `once you're out of ${w.state.toLowerCase()}` : "once you're back in Torn";
+  if (b.current > b.maximum) return [label, can ? 'act' : 'soon', 'Stacked over the max', `${amount}. None is regenerating until you spend it`];
+  if (isFull) return can ? [label, 'act', `Yes, ${verb}`, `${amount}. It's full, so you're wasting regen`]
+                         : [label, 'soon', `Full: ${verb} ${block}`, amount];
+  if (left < 3600) return [label, 'soon', `Soon: full in ${fmt(left)}`, `${amount}, full at ${clock(fetchedAt + b.fulltime)}`];
+  return [label, 'ok', 'No, it can wait', `${amount}, full at ${clock(fetchedAt + b.fulltime)}`];
+}
+
+function answers(now, since){
+  const w = where(now, since), out = [];
+  out.push(spend('Energy', data.energy, w, since, 'burn it'));
+  out.push(spend('Nerve', data.nerve, w, since, 'do some crimes'));
+
+  const cd = data.cooldowns || {};
+  for (const [label, v, go] of [['Drugs', cd.drug, 'Yes, you can take one'], ['Booster', cd.booster, 'Yes, no cooldown']]) {
+    const l = (v || 0) - since;
+    out.push(v == null ? [label, 'ok', "Couldn't check", ''] : l > 0
+      ? [label, l < 600 ? 'soon' : 'ok', `Clear in ${fmt(l)}`, `At ${clock(fetchedAt + v)}`] : [label, 'act', go, '']);
+  }
+
+  if (!refills) out.push(['Refills', 'ok', refillsErr ? "Couldn't check" : 'Checking…', refillsErr]);
+  else {
+    const all = [['Nerve', refills.nerve_refill_used ?? refills.nerve], ['Energy', refills.energy_refill_used ?? refills.energy], ['Casino tokens', refills.token_refill_used ?? refills.token]].filter(x => x[1] != null);
+    const spare = refills.special_refills_available ?? refills.special_count;
+    const left = all.filter(x => !x[1]).map(x => x[0]);
+    const note = all.map(([n, u]) => `${n}: ${u ? 'used' : 'not used'}`).join(' · ') + (spare ? ` · ${spare} special refills spare` : '');
+    out.push(!all.length ? ['Refills', 'ok', "Couldn't check", ''] : left.includes('Nerve') ? ['Refills', 'act', 'Nerve refill still to use', note]
+      : left.length ? ['Refills', 'soon', 'Nerve refill used', note] : ['Refills', 'ok', 'All used today', note]);
+  }
+
+  if (!shop) out.push(['Shops', 'ok', shopErr ? "Couldn't check" : 'Checking…', shopErr]);
+  else out.push(shop.total >= SHOP_MAX ? ['Shops', 'ok', 'All 100 bought today', `${shop.beer} of them beer`]
+    : ['Shops', 'act', `${SHOP_MAX - shop.total} items left to buy`, `${shop.total} bought from city shops today, ${shop.beer} of them beer`]);
+
+  const cash = data.money_onhand;
+  out.push(cash == null ? ['Cash', 'ok', "Couldn't check", '']
+    : cash > limit ? ['Cash', 'warn', 'Too much on you', `${money(cash)} on hand, over your ${money(limit)} limit`]
+    : ['Cash', 'ok', 'Fine', `${money(cash)} on hand`]);
+
+  if (!events) out.push(['Events', 'ok', eventsErr ? "Couldn't check" : 'Checking…', eventsErr]);
+  else {
+    const n = events.filter(e => e.why).length;
+    out.push(n ? ['Events', 'warn', `${n} to look at`, `${events.length} unread in all`]
+      : ['Events', 'ok', 'Nothing flagged', events.length ? `${events.length} unread, probably fine to leave` : 'No unread events']);
+  }
+
+  if (!icons) out.push(['Race', 'ok', iconsErr ? "Couldn't check" : 'Checking…', iconsErr]);
+  else {
+    const r = icons.find(i => /^\s*racing/i.test(i));
+    const busy = r && !/finish|complete|ended/i.test(r);
+    const note = r ? r.replace(/^\s*racing\s*-?\s*/i, '') : '';
+    if (busy) out.push(['Race', 'ok', "You're in one", note]);
+    else if (w.at === 'torn') out.push(['Race', 'act', 'Join a race', note || "You're not in one"]);
+    else out.push(['Race', 'ok', 'Not in one', w.at === 'stuck' ? `Join when you're out of ${w.state.toLowerCase()}` : "Join when you're back in Torn"]);
+  }
+
+  if (w.at === 'flying') out.push(['Flight', 'ok', w.dest === 'Torn' ? 'Flying home' : `Flying to ${w.dest}`, `Lands in ${fmt(w.left)}`]);
+  else if (w.at === 'abroad') out.push(['Flight', 'act', 'Fly home', `You're in ${w.dest}`]);
+  else if (w.at === 'stuck') out.push(['Flight', 'ok', "Can't fly yet", w.left ? `In ${w.state.toLowerCase()} for ${fmt(w.left)}` : `In ${w.state.toLowerCase()}`]);
+  else {
+    const first = [['energy', data.energy], ['nerve', data.nerve]].filter(([, b]) => b && (b.current >= b.maximum || (b.fulltime || 0) - since < 3600)).map(x => x[0]);
+    out.push(['Flight', 'act', "You're free to fly", first.length ? `Spend your ${first.join(' and ')} first` : 'Nothing in the air']);
+  }
+  return out;
 }
 
 async function loadMarket(){
@@ -180,8 +362,7 @@ const NPCS = [4, 15, 10, 19, 20, 21];
 const STEPS = [30, 90, 210, 450];        // minutes after leaving hospital: levels II, III, IV, V
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 let npcs = {};
-const outTimes = (() => { try { return JSON.parse(localStorage.getItem('tornNpcOut') || '{}'); } catch { return {}; } })();
-const saveOut = () => { try { localStorage.setItem('tornNpcOut', JSON.stringify(outTimes)); } catch {} };
+const outTimes = (() => { try { return JSON.parse(read('tornNpcOut') || '{}'); } catch { return {}; } })();
 
 async function loadNPCs(){
   await Promise.all(NPCS.map(async id => {
@@ -193,7 +374,7 @@ async function loadNPCs(){
       npcs[id] = { name: p.name, state: st.state, until: st.until, shownLevel: m ? ROMAN.indexOf(m[1].toUpperCase()) + 1 : 0 };
     } catch (e) { npcs[id] = { name: `NPC ${id}`, error: e.message }; }
   }));
-  saveOut();
+  write('tornNpcOut', JSON.stringify(outTimes));
 }
 
 function npcRows(){
@@ -226,7 +407,7 @@ function npcRows(){
   return rows.map(r => `<div style="padding:6px 0;border-top:1px solid var(--line)">
       <div class="row" style="padding:0"><b>${esc(r.n.name)}</b><span class="pill">${r.level ? 'L' + ROMAN[r.level-1] : r.n.state === 'Hospital' ? 'Hosp' : '–'}</span></div>
       <div class="bar"><i style="width:${r.pct || 0}%;background:${r.level >= 4 ? 'var(--green)' : 'var(--amber)'}"></i></div>
-      <div class="dim">${r.html}</div></div>`).join('') || '<div class="dim">No NPC data yet.</div>';
+      <div class="dim">${r.html}</div></div>`).join('') || `<div class="dim">${demo ? 'Not part of the example.' : 'No NPC data yet.'}</div>`;
 }
 
 // ---- Travel profit ----
@@ -306,6 +487,9 @@ function bar(label, b, colour){
 function tick(){
   if (!data) return;
   const now = Date.now() / 1000, since = now - fetchedAt;
+  $('asks').innerHTML = answers(now, since).map(([a, c, b, d]) =>
+    `<div class="ask ${c}"><span>${a}</span><div><b>${esc(b)}</b><div class="dim">${esc(d)}</div></div></div>`).join('');
+
   const st = data.status || {};
   const colours = {green:'var(--green)', red:'var(--red)', blue:'var(--blue)'};
   $('state').innerHTML = `<span class="pill" style="color:${colours[st.color] || 'var(--ink)'}">${esc(st.state || '–')}</span>`;
@@ -341,14 +525,39 @@ function tick(){
     .map(([a, b]) => `<div class="row"><span>${a}</span><b>${esc(b)}</b></div>`).join('');
 }
 
+function example(){
+  const now = Math.round(Date.now() / 1000);
+  demo = true; fetchedAt = now;
+  data = { name: 'Example', player_id: 0, status: {state: 'Okay', color: 'green', description: 'Okay'},
+    energy: {current: 150, maximum: 150, increment: 5, fulltime: 0, ticktime: 200},
+    nerve: {current: 41, maximum: 60, increment: 1, fulltime: 5700, ticktime: 120},
+    happy: {current: 4025, maximum: 4025, increment: 5, fulltime: 0}, life: {current: 2100, maximum: 2100, increment: 126, fulltime: 0},
+    travel: {destination: 'Torn', time_left: 0}, cooldowns: {drug: 9000, booster: 0, medical: 0}, money_onhand: 2450000, points: 12 };
+  setEvents([{timestamp: now - 900, event: 'Someone mugged you and stole $12,000'},
+    {timestamp: now - 4000, event: 'You came 3rd in a race'}, {timestamp: now - 7000, event: 'Someone bought a plushie from your bazaar'}]);
+  refills = {nerve_refill_used: false, energy_refill_used: true, token_refill_used: false}; shop = {total: 40, beer: 40};
+  icons = []; $('profit').innerHTML = '<div class="dim">Not part of the example.</div>'; $('market').innerHTML = '<li class="dim">Not part of the example.</li>';
+  $('forget').textContent = 'Close example';
+  show(); drawEvents(); tick();
+}
+
+$('limit').value = limit.toLocaleString();
+$('limit').addEventListener('change', () => {
+  const n = Number($('limit').value.replace(/[^\d]/g, ''));
+  if (n > 0) { limit = n; write('tornCashLimit', n); }
+  $('limit').value = limit.toLocaleString(); tick();
+});
 $('save').addEventListener('click', () => {
   key = $('key').value.trim();
   if (!key) { $('setupErr').textContent = 'Paste a key first.'; return; }
-  store.set(key); $('setupErr').textContent = ''; load();
+  write('tornKey', key); $('setupErr').textContent = ''; load();
 });
+$('example').addEventListener('click', example);
 $('refresh').addEventListener('click', load);
 $('forget').addEventListener('click', () => {
-  store.del(); key = ''; data = null; $('key').value = '';
+  if (!demo) { drop('tornKey'); key = ''; $('key').value = ''; }
+  demo = false; data = null; events = null; icons = null; refills = null; shop = null; npcs = {};
+  $('forget').textContent = 'Forget key';
   $('dash').hidden = true; $('setup').hidden = false;
   $('name').textContent = 'Torn status'; $('updated').textContent = 'Enter your API key to start';
 });
